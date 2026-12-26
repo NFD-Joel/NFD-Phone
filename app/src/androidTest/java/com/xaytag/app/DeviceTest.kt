@@ -141,7 +141,7 @@ class DeviceTest : Base() {
         val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
         val made = listOf(addRecording("CallRecord_${stamp.format(System.currentTimeMillis() - 5 * MIN + 3000)}_0985555021.wav"), addRecording("CallRecord_${stamp.format(System.currentTimeMillis() - 26 * HOUR + 2000)}_x.wav"))
         try {
-            main { app.store.block(listOf("0985 555 077")); app.store.countBlocked("0985555077"); app.store.blockWho(hidden = true); app.store.remind("0985555014", System.currentTimeMillis() + HOUR); app.store.refresh() }
+            main { app.store.block(listOf("0985 555 077")); app.store.blockWho(hidden = true); app.store.remind("0985555014", System.currentTimeMillis() + HOUR); app.store.refresh() }
             waitFor("Aufnahmen") { main { app.store.recordings.size == 2 && app.store.matched.size == 2 } }
             for (mode in listOf("light", "dark")) {
                 device.executeShellCommand("cmd uimode night ${if (mode == "dark") "yes" else "no"}")
@@ -358,11 +358,14 @@ class CallTest : Base() {
         seed(); main { app.store.block(listOf("0985 555 077")) }
         net("call 0985555077"); Thread.sleep(3000)
         assertTrue(main { com.xaytag.app.call.Hub.ringing == null }); quiet()
-        waitFor("nicht gezählt") { main { app.store.blocked.single().count == 1 } }
+        waitFor("nicht gezählt") { main { app.store.blockedCalls(app.store.blocked.single()) == 1 } }
         waitFor("nicht als blockiert in der Liste") { main { app.store.calls!!.any { it.type == CallType.BLOCKED } } }
-        main { app.store.blockWho(silent = true) }
-        net("call 0985555077"); waitFor("kommt nicht an") { main { com.xaytag.app.call.Hub.ringing?.silent == true } }; shot("64-silenced")
-        net("cancel 0985555077"); quiet()
+        // Eine Sperre aus NFD Messages gilt auch hier.
+        val list = com.xaytag.app.data.BlockList(context); list.add("0985555076"); waitFor("fremde Sperre fehlt") { main { app.store.isBlocked("+595985555076") } }
+        main { app.store.unblock(listOf("0985555076")) }; waitFor("nicht entsperrt") { list.all().map { it.number } == listOf("0985 555 077") }
+        main { app.store.blockWho(unknown = true, silent = true) }
+        net("call 0985555078"); waitFor("kommt nicht an") { main { com.xaytag.app.call.Hub.ringing?.silent == true } }; shot("64-silenced")
+        net("cancel 0985555078"); quiet()
     }
 
     @Test fun lockScreen() {

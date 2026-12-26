@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.BlockedNumberContract
 import android.provider.CallLog
 import android.provider.ContactsContract
 import android.provider.MediaStore
@@ -20,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import com.xaytag.app.call.Dial
 import com.xaytag.app.core.*
 import java.time.LocalDate
 import java.util.Locale
@@ -40,6 +42,7 @@ class Store(private val context: Context) {
     private val db = Database(context)
     val contacts = Contacts(context)
     private val logs = CallLogs(context)
+    private val list = BlockList(context)
     val files = Recordings(context)
     val ready = CompletableDeferred<Unit>()
     /** Kontakte oder Erinnerungen haben sich geändert. */
@@ -87,7 +90,7 @@ class Store(private val context: Context) {
             withContext(disk) { Triple(db.blocked(), db.callbacks(), db.trash()) }.let { (b, c, t) -> blocked = b; callbacks = c; trash = t }
             val old = System.currentTimeMillis() - trashDays * DAY_MS
             if (trashDays > 0) deleteForever(trash.filter { it.time < old })
-            loadPeople(); loadCalls(); loadRecordings()
+            loadPeople(); loadCalls(); loadRecordings(); loadBlocked()
             ready.complete(Unit)
             onChanged()
         }
@@ -141,7 +144,7 @@ class Store(private val context: Context) {
     }
 
     /** Beim Öffnen der App und nach neuen Berechtigungen. */
-    fun refresh() { scope.launch { if (ready.isCompleted) { loadPeople(); loadCalls(); loadRecordings() } } }
+    fun refresh() { scope.launch { if (ready.isCompleted) { loadPeople(); loadCalls(); loadRecordings(); loadBlocked() } } }
     suspend fun reloadCalls() = loadCalls()
 
     fun person(number: String): Person? = if (number.isBlank()) null else byNumber[numberKey(number)]
@@ -237,14 +240,39 @@ class Store(private val context: Context) {
     fun block(numbers: List<String>) {
         val new = numbers.filter { it.isNotBlank() && !isBlocked(it) }.distinctBy(::numberKey).map { Blocked(numberKey(it), it, 0, System.currentTimeMillis()) }
         blocked = new + blocked
-        scope.launch(disk) { new.forEach(db::put) }
+        scope.launch { withContext(disk) { new.forEach(db::put) }; loadBlocked() }
     }
     fun unblock(numbers: List<String>) {
         val keys = numbers.mapTo(HashSet(), ::numberKey)
         blocked = blocked.filter { it.key !in keys }
-        scope.launch(disk) { keys.forEach { db.remove("blocked", it) } }
+        val shared = Dial.isPhoneApp(context)
+        scope.launch {
+            withContext(disk) { keys.forEach { db.remove("blocked", it) }; if (shared) runCatching { list.all().filter { it.key in keys }.forEach { list.remove(it.number) } } }
+            loadBlocked()
+        }
     }
+
+    /**
+     * Ist NFD Phone die Telefon-App, gilt die Sperrliste von Android, dieselbe wie in NFD Messages. Neben einer anderen
+     * Telefon-App darf man sie nicht lesen. Was dann gesperrt wird, bleibt hier und zieht beim nächsten Wechsel um.
+     */
+    private suspend fun loadBlocked() {
+        if (!Dial.isPhoneApp(context)) { blocked = withContext(disk) { db.blocked() }; return }
+        watch(BlockedNumberContract.AUTHORITY_URI, ::loadBlocked)
+        blocked = withContext(disk) {
+            runCatching {
+                val there = list.all().mapTo(HashSet()) { it.key }
+                db.blocked().forEach { b -> if (b.key !in there) list.add(b.number); db.remove("blocked", b.key) }
+                list.all()
+            }.onFailure { android.util.Log.e("NFD", "Sperrliste", it) }.getOrElse { db.blocked() }
+        }
+    }
+    /** So oft wurde diese Nummer schon abgewehrt. */
+    fun blockedCalls(b: Blocked): Int = maxOf(b.count, calls.orEmpty().count { it.type == CallType.BLOCKED && numberKey(it.number) == b.key })
+
     fun countBlocked(number: String) {
+        // Sonst käme eine in NFD Messages aufgehobene Sperre von hier zurück. Gezählt wird dann in der Anrufliste.
+        if (Dial.isPhoneApp(context)) return
         val b = blocked.firstOrNull { it.key == numberKey(number) }?.let { it.copy(count = it.count + 1) } ?: return
         blocked = blocked.map { if (it.key == b.key) b else it }
         scope.launch(disk) { db.put(b) }
@@ -257,7 +285,7 @@ class Store(private val context: Context) {
     /** Ob ein Anruf durchkommt. Läuft auch, wenn die Listen noch laden. */
     suspend fun judge(number: String): Verdict {
         withContext(disk) {}
-        if (blocked.isEmpty()) blocked = withContext(disk) { db.blocked() }
+        if (blocked.isEmpty()) loadBlocked()
         val rules = rules
         return withContext(Dispatchers.IO) {
             if (number.isNotBlank() && numberKey(number) in rules.numbers) return@withContext Verdict.BLOCK

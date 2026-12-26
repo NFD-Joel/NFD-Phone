@@ -180,7 +180,7 @@ fun BlockingScreen(model: PhoneModel) {
                 }
             }
             item { Text("For 24 hours after an emergency call, hidden and unknown numbers always get through.", Modifier.padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
-            item { SectionTitle("Blocked calls are") }
+            item { SectionTitle("Hidden and unknown callers are") }
             item {
                 Card {
                     fun icon(on: Boolean) = if (on) R.drawable.check else null
@@ -189,9 +189,10 @@ fun BlockingScreen(model: PhoneModel) {
                 }
             }
             if (store.blocked.isNotEmpty()) item { SectionTitle("Blocked numbers") }
+            if (store.blocked.isNotEmpty() && Dial.isPhoneApp(context)) item { Text("Always declined, for calls and messages. NFD Messages uses the same list.", Modifier.padding(8.dp, 0.dp, 8.dp, 10.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
             items(store.blocked, { it.key }) { b ->
                 Card(Modifier.padding(bottom = 8.dp)) {
-                    Line(R.drawable.block, store.nameOf(b.number), if (b.count == 0) "No calls blocked yet" else "Blocked ${plural(b.count, "call")}") {
+                    Line(R.drawable.block, store.nameOf(b.number), store.blockedCalls(b).let { if (it == 0) "No calls blocked yet" else "Blocked ${plural(it, "call")}" }) {
                         TextButton({ store.unblock(listOf(b.number)); model.message = Message("Unblocked") { store.block(listOf(b.number)) } }) { Text("Unblock", color = MaterialTheme.colorScheme.primary) }
                     }
                 }
