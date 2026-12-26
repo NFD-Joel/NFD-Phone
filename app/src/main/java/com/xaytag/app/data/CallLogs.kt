@@ -70,3 +70,12 @@ class Recordings(private val context: Context) {
         if (context.contentResolver.update(uri(r), ContentValues().apply { put(MediaStore.Audio.Media.DISPLAY_NAME, name) }, null, null) == 0) throw java.io.IOException("Could not rename")
     }
 }
+
+/** Die Sperrliste von Android. Lesen und ändern dürfen sie nur die eingestellte Telefon- und Nachrichten-App, wirken tut sie immer. */
+class BlockList(private val context: Context) {
+    private val uri = android.provider.BlockedNumberContract.BlockedNumbers.CONTENT_URI
+    private val number = android.provider.BlockedNumberContract.BlockedNumbers.COLUMN_ORIGINAL_NUMBER
+    fun all(): List<Blocked> = context.contentResolver.query(uri, arrayOf("_id", number), null, null, "_id DESC")?.use { c -> generateSequence { if (c.moveToNext()) Blocked(numberKey(c.getString(1).orEmpty()), c.getString(1).orEmpty(), 0, 0) else null }.filter { it.key.isNotEmpty() }.distinctBy { it.key }.toList() }.orEmpty()
+    fun add(n: String) { context.contentResolver.insert(uri, ContentValues().apply { put(number, n) }) }
+    fun remove(n: String) { context.contentResolver.delete(uri, "$number=?", arrayOf(n)) }
+}
