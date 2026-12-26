@@ -1,25 +1,44 @@
-# App-Vorlage
+# NFD Phone
 
-Grundgerüst der NFD-Apps: läuft auf GrapheneOS, wird von GitHub gebaut und über Obtainium aktualisiert.
-Kotlin und Jetpack Compose, ab Android 11, keine Google-Dienste.
+Telefon und Kontakte in einer App, für Android 11+ und GrapheneOS. Ohne Internet, ohne Google-Dienste, ohne Konto.
 
-**Wie eine NFD-App aussieht und funktioniert, steht in [NFD-APPS.md](NFD-APPS.md).**
+**Stand:** 0.1, frühe Testversion. Richte gleich die Sicherung ein.
 
-## Neue App anlegen
+- Anrufliste nach Tagen, verpasste Anrufe rot, aufgenommene markiert
+- Kontakte mit Favoriten, Bildern, Geburtstag, Adresse und Notiz. Sie bleiben im Speicher von Android, andere Apps sehen sie weiterhin
+- Wählfeld, das auch Namen findet
+- Eigener Anrufbildschirm: stumm, Lautsprecher und Bluetooth, Tastenfeld, Halten, zweiter Anruf, Konferenz, zwei SIM-Karten. Geht auch nach einem Neustart vor dem ersten Entsperren
+- Einzelne, versteckte oder alle unbekannten Nummern blockieren
+- Ans Zurückrufen erinnern lassen, beim Ablehnen eine kurze Nachricht schicken
+- Widget mit Favoriten, ein Tipp ruft an
+- Import von der SIM-Karte und aus .vcf-Dateien, tägliche Sicherung als .vcf, Papierkorb, Rückgängig
 
-1. Oben auf **Use this template > Create a new repository**, Sichtbarkeit **Public**.
-2. Unter **Settings > Secrets and variables > Actions** das Secret `KEYSTORE_PASSWORD` anlegen: zufällig, mindestens
-   32 Zeichen. Auch im Passwort-Manager speichern, ohne es gibt es später keine Updates mehr.
-3. In `app.properties` Name und ID eintragen und auf `main` pushen.
-4. Unter **Actions > Signaturschlüssel erzeugen** auf **Run workflow**. Danach baut GitHub das erste Release.
+## Anrufe aufnehmen
 
-Jeder Push auf `main` ergibt ein neues Release. `dev` wird gebaut und im Emulator getestet.
-Diese README danach durch eine eigene ersetzen und `NFD-APPS.md` in der neuen App löschen, sie wird nur hier gepflegt.
+Android lässt nur die eigene Telefon-App aufnehmen. Dafür vorher in den Einstellungen unter „Call screen“ zur Telefon-App von GrapheneOS wechseln. NFD Phone läuft daneben weiter und zeigt die Aufnahme danach beim passenden Anruf.
 
-## Installieren (Text für die README der App)
+## Notrufe
 
-In [Obtainium](https://github.com/ImranR98/Obtainium) "Add App" wählen und die Adresse des Repos eintragen:
+Notrufe führt immer die Telefon-App von Android, egal welche App eingestellt ist. 24 Stunden danach werden versteckte und unbekannte Nummern nicht blockiert.
+
+## Installieren und aktualisieren
+
+In [Obtainium](https://github.com/ImranR98/Obtainium) "Add App" wählen und diese Adresse eintragen:
 
 ```
-https://github.com/NFD-Joel/MeineApp
+https://github.com/NFD-Joel/NFD-Phone
 ```
+
+## Geplant
+
+Abgleich mit eigenem Server (Docker).
+
+## Wo was steht
+
+- `core/`: Nummern, Anrufliste, Kontaktdateien. Ohne Android, mit Tests
+- `data/`: Kontakte, Anrufliste, Aufnahmen, Erinnerungen, Sicherung, Widget
+- `call/`: laufende Anrufe, Blockieren, Wählen
+- `ui/`: Bildschirme
+- `app.properties`: Name, ID, Version, erlaubte Berechtigungen
+
+Aufbau und Regeln aller Apps: [Profil der NFD-Apps](https://github.com/NFD-Joel/app-template/blob/main/NFD-APPS.md).

@@ -1,31 +1,23 @@
 package com.xaytag.app.ui
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.xaytag.app.BuildConfig
-import com.xaytag.app.LocalAccents
+import com.xaytag.app.CallActivity
 import com.xaytag.app.R
+import com.xaytag.app.call.Hub
 
 @Composable
-fun Root(model: AppModel) {
+fun Root(model: PhoneModel) {
     val snack = remember { SnackbarHostState() }
     val message = model.message
     LaunchedEffect(message) {
@@ -36,61 +28,71 @@ fun Root(model: AppModel) {
     }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-            if (model.settings) SettingsScreen(model) else Home(model)
-        }
-        BackHandler(model.settings || model.selected.isNotEmpty()) { if (model.selected.isNotEmpty()) model.selected = emptySet() else model.settings = false }
-        SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = 76.dp))
-    }
-}
-
-@Composable
-private fun Home(model: AppModel) {
-    val colors = MaterialTheme.colorScheme
-    val state = rememberLazyListState()
-    Column(Modifier.fillMaxSize()) {
-        Header("Entries", "${model.entries.size} in total") { IconButton({ model.settings = true }) { Icon(painterResource(R.drawable.settings), "Settings") } }
-        LazyColumn(
-            Modifier.weight(1f).dragSelect(state, model.entries.map { it.id }, model.selected, { at -> state.indexAt(at)?.let { model.entries.getOrNull(it)?.id } }) { model.selected = it },
-            state, PaddingValues(12.dp, 0.dp, 12.dp, 16.dp),
-        ) {
-            items(model.entries, { it.id }) { e ->
-                val on = e.id in model.selected
-                Row(
-                    Modifier.padding(bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                        .background(if (on) colors.primary.copy(alpha = 0.18f).compositeOver(colors.surfaceContainerLow) else colors.surfaceContainerLow)
-                        .selectable({ model.tap(e) }) { model.selected += e.id }.semantics { selected = on }.padding(16.dp, 18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Stroke(LocalAccents.current.line(e.color)?.takeIf { model.accents } ?: colors.outline)
-                    Text(e.title, Modifier.padding(start = 16.dp), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Column {
+                Running()
+                // Der Streifen reicht schon unter die Statusleiste, dann darf der Kopf nicht noch einmal Platz lassen.
+                Box(Modifier.weight(1f).then(if (Hub.front?.over == false) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
+                    if (model.needsSetup) SetupScreen(model) else when (val s = model.screen) {
+                        null -> Home(model)
+                        is Screen.Contact -> ContactScreen(model, s)
+                        is Screen.Number -> NumberScreen(model, s.number)
+                        is Screen.Edit -> EditScreen(model, s)
+                        is Screen.AddTo -> AddToScreen(model, s)
+                        Screen.Search -> SearchScreen(model)
+                        Screen.Blocking -> BlockingScreen(model)
+                        Screen.Replies -> RepliesScreen(model)
+                        Screen.Trash -> TrashScreen(model)
+                        Screen.Settings -> SettingsScreen(model)
+                    }
                 }
             }
         }
-        // Beide Leisten sind gleich hoch, damit beim Auswählen nichts verrutscht.
-        Actions {
-            if (model.selected.isEmpty()) Action(R.drawable.plus, "New", colors.primary, onClick = model::add)
-            else {
-                Action(R.drawable.close, "${model.selected.size} selected", colors.primary) { model.selected = emptySet() }
-                Action(R.drawable.trash, "Delete", colors.error, onClick = model::delete)
-            }
-        }
+        BackHandler(!model.needsSetup && (model.selected.isNotEmpty() || model.stack.isNotEmpty() && model.screen !is Screen.Edit)) { if (model.selected.isNotEmpty()) model.selected = emptySet() else model.back() }
+        model.busy?.let { Row(Modifier.align(Alignment.Center).background(MaterialTheme.colorScheme.inverseSurface, MaterialTheme.shapes.large).padding(20.dp, 14.dp)) { Text(it, color = MaterialTheme.colorScheme.inverseOnSurface) } }
+        SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = 76.dp))
+    }
+    val context = LocalContext.current
+    model.choose?.let { (p, work) -> Choice(p.heading, p.phones.map { it.value to "${model.store.pretty(it.value)}, ${it.label}" }, null, { model.choose = null }, work) }
+    model.remindFor?.let { n -> Choice("Remind me to call back", remindTimes(context), null, { model.remindFor = null }) { model.remind(n, it) } }
+    model.importing?.let { u -> ConfirmDialog("Add these contacts?", "Contacts you already have stay as they are.", "Add", onDismiss = { model.importing = null }) { model.importFile(u) } }
+}
+
+/** Solange telefoniert wird, führt ein Streifen oben zurück ins Gespräch. */
+@Composable
+private fun Running() {
+    val c = Hub.front?.takeIf { !it.over } ?: return
+    val context = LocalContext.current
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primaryContainer).clickable { context.startActivity(Intent(context, CallActivity::class.java)) }.statusBarsPadding().padding(20.dp, 12.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.call), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+        Text(if (c.ringing) "Incoming call" else "Back to the call", Modifier.padding(start = 12.dp), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleSmall)
     }
 }
 
 @Composable
-private fun SettingsScreen(model: AppModel) = Column(Modifier.fillMaxSize()) {
-    BackHeader("Settings", null, { model.settings = false })
-    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp, 0.dp, 12.dp, 80.dp)) {
-        item { SectionTitle("Appearance") }
-        item {
-            Card {
-                Line(null, "Color accents", "Small colored marks. Turn off to keep everything grey.", Modifier.toggleable(model.accents, role = Role.Switch, onValueChange = model::showAccents)) { Switch(model.accents, null, Modifier.padding(start = 12.dp)) }
-                val icon = rememberAppIcon("com.xaytag.app.MainActivity", "com.xaytag.app.Icon")
-                var now by remember { mutableStateOf(icon.current) }
-                IconPicker("App icon", R.drawable.ic_fg, icon, now) { now = it }
-            }
+private fun Home(model: PhoneModel) = Column(Modifier.fillMaxSize()) {
+    Box(Modifier.weight(1f)) {
+        when (model.tab) {
+            Tab.RECENTS -> RecentsView(model)
+            Tab.CONTACTS -> ContactsView(model)
+            Tab.KEYPAD -> KeypadView(model)
+            Tab.RECORDINGS -> RecordingsView(model)
         }
-        item { SectionTitle("About") }
-        item { Card { Line(null, "Version ${BuildConfig.VERSION_NAME}", "No internet, no Google services.") } }
+    }
+    // Beide Leisten sind gleich hoch, damit beim Auswählen nichts verrutscht.
+    if (model.selected.isEmpty()) Actions {
+        Tab.entries.forEach { t -> Action(t.icon, t.label, if (t == model.tab) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, t == model.tab) { model.show(t) } }
     }
 }
+
+/** Kopf jeder Hauptansicht. */
+@Composable
+fun MainHeader(model: PhoneModel, title: String, sub: String) = Header(title, sub) {
+    IconButton({ model.open(Screen.Search) }) { Icon(painterResource(R.drawable.search), "Search") }
+    IconButton({ model.open(Screen.Settings) }) { Icon(painterResource(R.drawable.settings), "Settings") }
+}
+
+/** Links in der Leiste: wie viele gewählt sind, antippen hebt die Auswahl auf. */
+@Composable
+fun RowScope.Selected(model: PhoneModel) = Action(R.drawable.close, "${model.selected.size} selected", MaterialTheme.colorScheme.primary) { model.selected = emptySet() }

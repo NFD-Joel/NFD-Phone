@@ -1,0 +1,14 @@
+<resources>
+    <color name="widget_background">#141415</color>
+    <color name="widget_card">#1F2022</color>
+    <color name="widget_text">#E8E8EA</color>
+    <color name="widget_muted">#A8A9AD</color>
+    <color name="widget_pill">#3D679F</color>
+    <color name="face_yellow">#40371A</color>
+    <color name="face_orange">#45301F</color>
+    <color name="face_red">#452B2A</color>
+    <color name="face_green">#293B27</color>
+    <color name="face_teal">#1F3A39</color>
+    <color name="face_violet">#342E48</color>
+    <color name="face_grey">#303135</color>
+</resources>
