@@ -271,6 +271,8 @@ class Store(private val context: Context) {
     fun blockedCalls(b: Blocked): Int = maxOf(b.count, calls.orEmpty().count { it.type == CallType.BLOCKED && numberKey(it.number) == b.key })
 
     fun countBlocked(number: String) {
+        // Sonst käme eine in NFD Messages aufgehobene Sperre von hier zurück. Gezählt wird dann in der Anrufliste.
+        if (Dial.isPhoneApp(context)) return
         val b = blocked.firstOrNull { it.key == numberKey(number) }?.let { it.copy(count = it.count + 1) } ?: return
         blocked = blocked.map { if (it.key == b.key) b else it }
         scope.launch(disk) { db.put(b) }
