@@ -1,0 +1,2 @@
+--------- beginning of main
+12-26 03:43:10.645  2262  2282 E NFD     : SIM: No contacts found on the SIM card
