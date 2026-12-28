@@ -1,0 +1,12 @@
+
+com.xaytag.app.CallTest:.......
+com.xaytag.app.DeviceTest:...........
+com.xaytag.app.PerfSeed:
+com.xaytag.app.PerfSeed:
+com.xaytag.app.TilesTest:.
+
+Time: 278.844
+
+OK (20 tests)
+
+
