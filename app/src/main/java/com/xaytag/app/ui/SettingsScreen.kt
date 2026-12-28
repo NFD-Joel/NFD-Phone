@@ -124,6 +124,8 @@ fun SettingsScreen(model: PhoneModel) {
                     Line(R.drawable.restore, "Import a .vcf file", "Also restores a backup", onClick = { files { file.launch(arrayOf("text/vcard", "text/x-vcard", "text/directory", "application/octet-stream", "text/plain")) } })
                 }
             }
+            item { SectionTitle("Quick settings tiles") }
+            item { TileList { model.message = Message(it) } }
             item { SectionTitle("Backup") }
             item {
                 Card {

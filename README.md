@@ -2,7 +2,7 @@
 
 Telefon und Kontakte in einer App, für Android 11+ und GrapheneOS. Ohne Internet, ohne Google-Dienste, ohne Konto.
 
-**Stand:** 0.2, frühe Testversion. Richte gleich die Sicherung ein.
+**Stand:** 0.3, frühe Testversion. Richte gleich die Sicherung ein.
 
 - Anrufliste nach Tagen, verpasste Anrufe rot, aufgenommene markiert
 - Kontakte mit Favoriten, Bildern, Geburtstag, Adresse und Notiz. Sie bleiben im Speicher von Android, andere Apps sehen sie weiterhin
