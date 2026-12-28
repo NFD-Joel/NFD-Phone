@@ -324,5 +324,27 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+
+        <!-- Kacheln für die Schnelleinstellungen -->
+        <service
+            android:name="com.xaytag.app.data.KeypadTile"
+            android:exported="true"
+            android:icon="@drawable/keypad"
+            android:label="Keypad"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name="com.xaytag.app.data.ContactsTile"
+            android:exported="true"
+            android:icon="@drawable/person"
+            android:label="Contacts"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

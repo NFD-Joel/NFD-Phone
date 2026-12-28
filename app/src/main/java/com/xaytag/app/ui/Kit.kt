@@ -1,5 +1,7 @@
 package com.xaytag.app.ui
 
+import java.time.temporal.ChronoUnit
+import java.time.YearMonth
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -122,6 +124,25 @@ fun Line(icon: Int?, title: String, sub: String? = null, modifier: Modifier = Mo
 fun PickDate(initial: LocalDate, action: String = "OK", onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
     val start = if (initial.year < 1900) initial.withYear(LocalDate.now().year) else initial
     val state = rememberDatePickerState(start.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+    // Ein anderes Jahr behält Tag und Monat. Von sich aus würde Android nur dorthin blättern und den alten Tag gewählt lassen.
+    LaunchedEffect(state) {
+        fun date(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
+        var shown = YearMonth.from(date(state.displayedMonthMillis))
+        snapshotFlow { state.displayedMonthMillis }.collect { ms ->
+            val now = YearMonth.from(date(ms))
+            val months = ChronoUnit.MONTHS.between(shown, now)
+            shown = now
+            val picked = state.selectedDateMillis?.let(::date)
+            // Ganze Jahre auf einmal gibt es nur über die Jahresliste, Blättern geht Monat für Monat.
+            if (months == 0L || months % 12 != 0L || picked == null || picked.year == now.year) return@collect
+            val same = picked.withYear(now.year)
+            state.selectedDateMillis = same.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            if (YearMonth.from(same) != now) {
+                shown = YearMonth.from(same)
+                state.displayedMonthMillis = same.withDayOfMonth(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            }
+        }
+    }
     DatePickerDialog(
         onDismiss, { TextButton({ onDismiss(); state.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) } }) { Text(action) } },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
